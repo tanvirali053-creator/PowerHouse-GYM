@@ -1,0 +1,6 @@
+{
+  "name": "PowerHouse GYM",
+  "description": "Cross-platform strength training, exercise library, and workout tracking application for Web and Android.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

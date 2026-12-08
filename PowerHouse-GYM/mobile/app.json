@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "PowerHouse GYM",
+    "slug": "powerhouse-gym",
+    "version": "1.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "dark",
+    "scheme": "powerhousegym",
+    "splash": {
+      "backgroundColor": "#0A0A0C"
+    },
+    "android": {
+      "package": "com.powerhousegym.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0A0A0C"
+      },
+      "permissions": [
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_EXTERNAL_STORAGE"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "backgroundColor": "#0A0A0C"
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "PowerHouse GYM needs photo library access to update your profile picture."
+        }
+      ]
+    ]
+  }
+}
