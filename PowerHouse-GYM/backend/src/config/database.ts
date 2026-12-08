@@ -1,13 +1,36 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 
 const DB_DIR = path.resolve(process.cwd(), 'database');
 if (!fs.existsSync(DB_DIR)) {
   fs.mkdirSync(DB_DIR, { recursive: true });
 }
 
-export const db = new DatabaseSync(path.join(DB_DIR, 'powerhouse.sqlite'));
+const DB_PATH = path.join(DB_DIR, 'powerhouse.sqlite');
+
+export interface PreparedStatementLike {
+  run: (...params: unknown[]) => { changes: number };
+  get: (...params: unknown[]) => Record<string, unknown> | undefined;
+  all: (...params: unknown[]) => Array<Record<string, unknown>>;
+}
+
+export interface DbLike {
+  exec: (sql: string) => void;
+  prepare: (sql: string) => PreparedStatementLike;
+}
+
+let activeDb: DbLike | null = null;
+
+export const db: DbLike = {
+  exec(sql: string) {
+    if (!activeDb) throw new Error('Database not initialized.');
+    activeDb.exec(sql);
+  },
+  prepare(sql: string) {
+    if (!activeDb) throw new Error('Database not initialized.');
+    return activeDb.prepare(sql);
+  },
+};
 
 export const SEED_EXERCISES = [
   {
@@ -140,7 +163,98 @@ export const SEED_EXERCISES = [
   }
 ];
 
-export function initDatabase(): void {
+async function createSqlJsAdapter(): Promise<DbLike> {
+  const { default: initSqlJs } = await import('sql.js');
+  const SQL = await initSqlJs();
+  const initialData = fs.existsSync(DB_PATH)
+    ? new Uint8Array(fs.readFileSync(DB_PATH))
+    : undefined;
+  const sqlDb = initialData ? new SQL.Database(initialData) : new SQL.Database();
+  let inTransaction = false;
+
+  const persist = () => {
+    if (inTransaction) return;
+    fs.writeFileSync(DB_PATH, Buffer.from(sqlDb.export()));
+  };
+
+  return {
+    exec(sql: string) {
+      const upper = sql.trim().toUpperCase();
+      if (upper === 'BEGIN' || upper === 'BEGIN TRANSACTION') inTransaction = true;
+      sqlDb.exec(sql);
+      if (upper === 'COMMIT' || upper === 'ROLLBACK') inTransaction = false;
+      if (!inTransaction) persist();
+    },
+    prepare(sql: string): PreparedStatementLike {
+      return {
+        run(...params: unknown[]) {
+          const stmt = sqlDb.prepare(sql);
+          try {
+            stmt.run(params as Array<string | number | Uint8Array | null>);
+            const changes = sqlDb.getRowsModified();
+            persist();
+            return { changes };
+          } finally {
+            stmt.free();
+          }
+        },
+        get(...params: unknown[]) {
+          const stmt = sqlDb.prepare(sql);
+          try {
+            stmt.bind(params as Array<string | number | Uint8Array | null>);
+            if (!stmt.step()) return undefined;
+            return stmt.getAsObject() as Record<string, unknown>;
+          } finally {
+            stmt.free();
+          }
+        },
+        all(...params: unknown[]) {
+          const stmt = sqlDb.prepare(sql);
+          try {
+            stmt.bind(params as Array<string | number | Uint8Array | null>);
+            const rows: Array<Record<string, unknown>> = [];
+            while (stmt.step()) rows.push(stmt.getAsObject() as Record<string, unknown>);
+            return rows;
+          } finally {
+            stmt.free();
+          }
+        },
+      };
+    },
+  };
+}
+
+export async function initDatabase(): Promise<void> {
+  if (!activeDb) {
+    try {
+      const sqliteMod = await import('node:sqlite');
+      const nativeDb = new sqliteMod.DatabaseSync(DB_PATH);
+      activeDb = {
+        exec: (sql: string) => nativeDb.exec(sql),
+        prepare: (sql: string) => {
+          const stmt = nativeDb.prepare(sql);
+          return {
+            run: (...params: unknown[]) => {
+              const res = stmt.run(...(params as Array<string | number | Uint8Array | null>));
+              return { changes: Number(res.changes || 0) };
+            },
+            get: (...params: unknown[]) =>
+              stmt.get(...(params as Array<string | number | Uint8Array | null>)) as
+                | Record<string, unknown>
+                | undefined,
+            all: (...params: unknown[]) =>
+              stmt.all(...(params as Array<string | number | Uint8Array | null>)) as Array<
+                Record<string, unknown>
+              >,
+          };
+        },
+      };
+    } catch {
+      console.log('Using sql.js SQLite adapter.');
+      activeDb = await createSqlJsAdapter();
+    }
+  }
+
   db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;

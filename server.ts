@@ -171,7 +171,7 @@ function getWorkoutsWithDetails(userId: string) {
 }
 
 async function startServer() {
-  initDatabase();
+  await initDatabase();
 
   const app = express();
   app.set('trust proxy', 1);
@@ -851,7 +851,7 @@ async function startServer() {
 
   const port = Number(process.env.PORT) || 3000;
   app.listen(port, '0.0.0.0', () => {
-    console.log(`PowerHouse GYM server listening on http://0.0.0.0:${port}`);
+    console.log(`PowerHouse GYM server running at http://localhost:${port}`);
   });
 }
 

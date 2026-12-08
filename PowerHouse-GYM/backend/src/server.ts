@@ -121,8 +121,6 @@ function listWorkoutsForUser(userId: string) {
   });
 }
 
-initDatabase();
-
 const app = express();
 app.use(
   cors({
@@ -442,6 +440,13 @@ app.delete('/api/workouts/:id', requireAuth, (req: AuthenticatedRequest, res: Re
 });
 
 const port = Number(process.env.PORT) || 5000;
-app.listen(port, '0.0.0.0', () => {
-  console.log(`PowerHouse GYM backend listening on http://0.0.0.0:${port}`);
-});
+initDatabase()
+  .then(() => {
+    app.listen(port, '0.0.0.0', () => {
+      console.log(`PowerHouse GYM backend running at http://localhost:${port}`);
+    });
+  })
+  .catch((err) => {
+    console.error('Failed to start backend:', err);
+    process.exit(1);
+  });
